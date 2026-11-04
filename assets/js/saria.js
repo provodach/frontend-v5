@@ -11,6 +11,7 @@ var
     sariaStatus = null,
     messageSound = null,
     titleTimer = null,
+    reconnectTimer = null,
 
     sariaSettings = {
         server: 'airin.nay.su',
@@ -233,7 +234,10 @@ function saria_startReconnect(reconnectingText) {
         saria_sysmessage('Попытались переподключиться несколько раз, но не судьба.', 'error');
         return;
     }
-    setTimeout(saria_reconnect, Math.round(Math.random() * 1000 + 5000));
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(function() {
+        if (currentSitePage === 'chat') saria_reconnect();
+    }, Math.round(Math.random() * 1000 + 5000));
     sariaStatus.connectRetries++;
 }
 
@@ -363,13 +367,18 @@ function saria_init(auth) {
 
     if (auth) {
         setVal('auth_code', auth);
-        history.pushState(null, null, 'chat');
+        history.replaceState(null, '', '/chat');
     }
 
     // Needs because when we resize windows, autoscroll breaks down
-    $(window).resize(function() {
+    $(window).on('resize.chat', function() {
         sariaStatus.maxScrollPosition = -1;
         autoScroll();
+    });
+
+    $('#chat-send').on('click', function() {
+        saria_sendMessage();
+        $('#chat-text').trigger('focus');
     });
 
     $('#chat-text').keydown(function(e) {
@@ -421,31 +430,31 @@ function saria_init(auth) {
     });
 
 
-    $(document).on('scroll', (messagesScrolled));
+    $(document).on('scroll.chat', (messagesScrolled));
 
     $('#content').mousewheel(messagesWheeled);
-    $('#chat-settings-overlay').mousewheel(function(ev, d) {
+    $('#chat-settings-overlay').on('mousewheel.chat', function(ev, d) {
         ev.preventDefault;
         return false;
     });
-    $('#chat-settings').mousewheel(function(ev, d) {
+    $('#chat-settings').on('mousewheel.chat', function(ev, d) {
         ev.preventDefault;
         return false;
     });
 
-    $('#username').keydown(function(e) {
+    $('#username').on('keydown.chat', function(e) {
         setUserName(e.keyCode == 13 || e.keyCode == 10);
     });
 
-    $('#username').blur(function() {
+    $('#username').on('blur.chat', function() {
         setUserName(true);
     });
 
-    $(window).focus(function() {
+    $(window).on('focus.chat', function() {
             sariaStatus.isFocused = true;
             setTitleState(false)
         })
-        .blur(function() {
+        .on('blur.chat', function() {
             sariaStatus.isFocused = false
         });
 
@@ -506,8 +515,11 @@ function saria_connect() {
 }
 
 function saria_disconnect() {
+    clearTimeout(reconnectTimer);
     if (sariaSocket) {
         sariaStatus.ready = false;
+        sariaSocket.onclose = null;
+        sariaSocket.onmessage = null;
         sariaSocket.close(1000);
         sariaSocket = null;
     }
@@ -829,7 +841,7 @@ function saria_sendMessage(message) {
     message = message.trim();
 
     if (message && sariaStatus.authorized && !sariaStatus.nowSending) {
-        sariaSettings.nowSending = true;
+        sariaStatus.nowSending = true;
         sariaStatus.lastMessageCode = (typeof randword === 'function') ? randword() : Math.floor(Math.random(10 * 9999));
 
         if (message.indexOf('/') === 0) {

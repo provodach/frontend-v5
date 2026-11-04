@@ -59,12 +59,13 @@ function crawley_getPosts(position, postId) {
         };
     }
 
+    var pageNavigationId = navigationId;
     $.ajax(crawley_config.url + "/post", {
         data: requestParams,
         cache: false,
         crossDomain: true,
         dataType: "json",
-        success: crawley_processPosts
+        success: function(res) { if (currentSitePage === 'news' && navigationId === pageNavigationId) crawley_processPosts(res); }
     });
 }
 

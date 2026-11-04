@@ -34,7 +34,8 @@ header {
 	z-index: 100;
 }
 
-content {
+main {
+	display: block;
 	font-size: 12pt;
 	box-sizing: border-box;
 	padding: 5px;
@@ -108,6 +109,13 @@ content {
 	margin-top: -4px;
 }
 
+#settings-header-close {
+    float: right;
+    width: 24px;
+    height: 24px;
+    cursor: pointer;
+}
+
 #settings-close-button {
 	width: 20px;
 	height: 20px;
@@ -121,17 +129,58 @@ content {
 	padding: 10px;
 }
 
-#volume-gauge-container {
-	width: 100%;
-	height: 5px;
-	background: #707070;
-	margin-top: 5px;
-	margin-bottom: 10px;
+#volume-control {
+    --volume: 100%;
+    appearance: none;
+    -webkit-appearance: none;
+    display: block;
+    width: 100%;
+    height: 44px;
+    margin: 0 0 5px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    touch-action: pan-y;
 }
 
-#volume-gauge {
-	height: 100%;
-	background: #f5f5f5;
+#volume-control::-webkit-slider-runnable-track {
+    height: 4px;
+    background: linear-gradient(to right, #f5f5f5 var(--volume), #707070 var(--volume));
+}
+
+#volume-control::-moz-range-track {
+    height: 4px;
+    background: #707070;
+}
+
+#volume-control::-moz-range-progress {
+    height: 4px;
+    background: #f5f5f5;
+}
+
+#volume-control::-webkit-slider-thumb {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    margin-top: -7px;
+    border: 2px solid #f5f5f5;
+    border-radius: 50%;
+    background: #020202;
+}
+
+#volume-control::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border: 2px solid #f5f5f5;
+    border-radius: 50%;
+    background: #020202;
+}
+
+#volume-control:focus-visible, #chat-send:focus-visible {
+    outline: 2px solid #f5f5f5;
+    outline-offset: 2px;
 }
 
 .checkbox {
@@ -157,7 +206,7 @@ content {
 	background: #020202;
 }
 
-#settings input, #settings select {
+#settings input:not([type="range"]), #settings select {
 	border: none;
 	border-bottom: 1px solid #707070;
 	font-family: "PT Sans", "Open Sans", Sans-Serif;
@@ -419,8 +468,42 @@ input:-webkit-autofill {
 	text-align: center;
 }
 
+#chat-authorized {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#chat-send {
+    flex: 0 0 48px;
+    height: 48px;
+    margin-right: 5px;
+    padding: 10px;
+    border: 0;
+    background: transparent;
+    color: #f5f5f5;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+#chat-send svg {
+    display: block;
+    width: 28px;
+    height: 28px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+#chat-send:hover { background: rgba(255, 255, 255, 0.08); }
+#chat-send:active { background: rgba(255, 255, 255, 0.16); }
+
 #chat-text
 {
+    flex: 1;
+    min-width: 0;
 	background: transparent;
 	border: none;
 	height: 65px;
@@ -609,11 +692,9 @@ input:-webkit-autofill {
 		left: 0;
 		top: 0;
 		transform: none;
+        overflow-y: auto;
 	}
 
-	#settings-volume { /* mobile devices should use their internal volume settings */
-		display: none;
-	}
 
 	#container {
 		width: 100%;

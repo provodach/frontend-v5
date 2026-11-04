@@ -238,12 +238,9 @@ function radioToggle(channel) {
 }
 
 function setVolValue(value) {
-    var
-        gaugePlaceholder = $('#volume-gauge-container'),
-        gauge = $('#volume-gauge');
-
-    gauge.width(value * gaugePlaceholder.width() / 100);
-
+    var control = document.getElementById('volume-control');
+    control.value = value;
+    control.style.setProperty('--volume', value + '%');
 }
 
 

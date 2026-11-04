@@ -1,4 +1,0 @@
-		</content>
-	</div>
-</body>
-</html>

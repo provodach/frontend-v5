@@ -3,6 +3,9 @@
 <div id="chat-panel">
 		<div id="chat-authorized">
 			<textarea id="chat-text" placeholder="сообщение" autocomplete="off"></textarea>
+            <button id="chat-send" type="button" aria-label="Отправить сообщение" title="Отправить сообщение">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/assets/icons/send.svg#send"></use></svg>
+            </button>
 		</div>
 		
 		<div id="chat-readonly">
@@ -15,7 +18,3 @@
 		<source src="/assets/snd/mrr.ogg" type="audio/ogg">
 		<source src="/assets/snd/mrr.mp3" type="audio/mpeg">
 </audio>
-
-<script type="text/javascript">
-	$(document).ready(function() {saria_init('<?php echo ((preg_match('/^[a-zA-Z0-9]+$/', $_GET['auth']) == 1) ? $_GET['auth'] : null);?>'); });
-</script>
