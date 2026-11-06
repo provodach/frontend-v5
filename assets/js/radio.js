@@ -31,7 +31,8 @@ function randword() {
 var radioPlayer = null;
 var playerReady = false,
     currentChannel = '',
-    playerRestartTimer = null;
+    playerRestartTimer = null,
+    staticPlayTimer = null;
 
 function radioInit() {
     try {
@@ -98,6 +99,7 @@ function setupVolumeControl() {
 }
 
 function radioPlay(channel) {
+    clearTimeout(playerRestartTimer);
     channel = channel || currentChannel;
 
     if (radioPlayer) {
@@ -106,6 +108,7 @@ function radioPlay(channel) {
     }
 
     if (playerReady) {
+        if (typeof videoStop === 'function') videoStop();
         // Create a player object
         radioPlayer = document.createElement('audio');
         radioPlayer.src = 'https://station.waveradio.org/' + channel + '?' + randword();
@@ -140,7 +143,10 @@ function radioPlay(channel) {
                 setTempTitle('Buffering...');
         }
 
-        radioPlayer.play();
+        radioPlayer.play().catch(function(err) {
+            // Switching to TV can pause audio before play() has resolved.
+            if (err.name !== 'AbortError') console.warn('Audio playback failed:', err);
+        });
 
         visualStart();
 
@@ -153,8 +159,13 @@ function radioPlay(channel) {
 }
 
 function radioStop() {
+    clearTimeout(playerRestartTimer);
+    clearTimeout(staticPlayTimer);
     if (radioPlayer) {
         $(radioPlayer).off(); // disable all event listeners
+        radioPlayer.onerror = radioPlayer.oncanplay = radioPlayer.onstalled = null;
+        radioPlayer.onloadstart = radioPlayer.onended = null;
+        radioPlayer.onprogress = radioPlayer.ontimeupdate = null;
         radioPlayer.pause();
         if (!lastStaticAudio) { // reset src only if we've playing the radio stream
             radioPlayer.src = '';
@@ -205,6 +216,7 @@ function radioSetVolume(value, userAct) {
     }
 
     setVolValue(value);
+    window.dispatchEvent(new CustomEvent('radiovolumechange', { detail: value }));
 }
 
 function radioSaveVolume(value) {
@@ -379,7 +391,7 @@ function static_play(audioId) {
     // JS's asycnchronousness sucks. 
     // If you know more elegant solution please file a PR.
     // Thank you m8.
-    setTimeout(function() {
+    staticPlayTimer = setTimeout(function() {
         if (audioId === lastStaticAudio) {
             lastStaticAudio = "";
             return;
@@ -393,6 +405,7 @@ function static_play(audioId) {
 
 
         if (playerReady) {
+            if (typeof videoStop === 'function') videoStop();
             // Create a player object
             radioPlayer = document.createElement('audio');
             radioPlayer.src = audioUrl;
@@ -444,7 +457,10 @@ function static_play(audioId) {
 
             }
 
-            radioPlayer.play();
+            radioPlayer.play().catch(function(err) {
+                // Switching to TV can pause audio before play() has resolved.
+                if (err.name !== 'AbortError') console.warn('Audio playback failed:', err);
+            });
 
             // visualStart();
 

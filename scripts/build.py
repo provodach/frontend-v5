@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'dist'
 MENU = {'news': 'Новости', 'chat': 'Чат', 'about': 'О радио', 'contribute': 'Поддержать'}
 
+TITLES = {**MENU, 'tv': 'Авторское телеВИDение'}
+
 def build():
     env = Environment(loader=FileSystemLoader(ROOT / 'templates'), autoescape=True,
                       undefined=StrictUndefined)
@@ -24,7 +26,7 @@ def build():
     for source in sorted((ROOT / 'content').glob('*.md')):
         page = source.stem
         body = markdown.markdown(source.read_text(), extensions=['extra', 'sane_lists'])
-        title = MENU.get(page, '404') + ' – Радио «Проводач»'
+        title = TITLES.get(page, '404') + ' – Радио «Проводач»'
         rendered = template.render(page=page, title=title, body=body, menu=MENU, version=version)
         (OUT / f'{page}.html').write_text(rendered)
         if page == 'news':

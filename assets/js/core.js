@@ -61,6 +61,7 @@ function mkactive(name) {
 var navigationId = 0;
 
 function destroyPage() {
+    if (currentSitePage === 'tv') videoDestroy();
     if (currentSitePage === 'chat') {
         saria_disconnect();
         clearInterval(titleTimer);
@@ -80,6 +81,8 @@ function initPage() {
     if (currentSitePage === 'chat') {
         var auth = new URLSearchParams(location.search).get('auth') || '';
         saria_init(/^[a-zA-Z0-9]+$/.test(auth) ? auth : '');
+    } else if (currentSitePage === 'tv') {
+        videoInit();
     } else if (currentSitePage === 'news') {
         crawley_state.currentPosition = 0;
         crawley_state.maxPosition = 0;
@@ -128,7 +131,7 @@ $(document).ready(function() {
         if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey ||
             event.metaKey || event.shiftKey || event.altKey || link.target || link.hasAttribute('download')) return;
         var url = new URL(link.href, location.href);
-        if (url.origin !== location.origin || !/^\/(news|chat|about|contribute)?\/?$/.test(url.pathname)) return;
+        if (url.origin !== location.origin || !/^\/(news|chat|tv|about|contribute)?\/?$/.test(url.pathname)) return;
         if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
         event.preventDefault();
         navigatePage(url.href, true);
