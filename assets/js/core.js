@@ -22,13 +22,19 @@ function coreInit() {
     if (settings.visualsActive)
         $('#cbx-visuals').addClass('active');
 
-    if (currentSitePage === 'chat') {
+    if (currentSitePage === 'chat' || currentSitePage === 'tv') {
         $('#chat-settings').show();
     } else {
         $('#chat-settings').hide();
     }
 
-    radioInit();
+    if (currentSitePage === 'tv') {
+        oldDocumentTitle = document.title;
+        setupVolumeControl();
+        radioSetVolume(radioGetVolume(), false);
+    } else {
+        radioInit();
+    }
 }
 
 function toggleSettings() {
@@ -42,11 +48,12 @@ function toggleSettings() {
         // When user is on the Chat page and closes
         // it we'll save their username and sent it
         // to the server
-        if (currentSitePage === 'chat' && typeof setUserName === 'function') {
+        if ((currentSitePage === 'chat' || currentSitePage === 'tv') && typeof setUserName === 'function') {
             setUserName();
         }
 
     } else {
+        $('#chat-settings').toggle(currentSitePage === 'chat' || currentSitePage === 'tv');
         settingsOvr.fadeIn(150);
         settingsWin.fadeIn(200);
         setVolValue(radioGetVolume());
@@ -62,12 +69,12 @@ var navigationId = 0;
 
 function destroyPage() {
     if (currentSitePage === 'tv') videoDestroy();
-    if (currentSitePage === 'chat') {
+    if (currentSitePage === 'chat' || currentSitePage === 'tv') {
         saria_disconnect();
         clearInterval(titleTimer);
         $(document).off('.chat');
         $(window).off('.chat');
-        $('#username').off('.chat');
+        $('#username, #content, #chat-messages').off('.chat');
         $('#chat-settings, #chat-settings-overlay').off('.chat');
     }
     if (lastStaticAudio) {
@@ -77,11 +84,12 @@ function destroyPage() {
 }
 
 function initPage() {
-    $('#chat-settings').toggle(currentSitePage === 'chat');
-    if (currentSitePage === 'chat') {
+    $('#chat-settings').toggle(currentSitePage === 'chat' || currentSitePage === 'tv');
+    if (currentSitePage === 'chat' || currentSitePage === 'tv') {
         var auth = new URLSearchParams(location.search).get('auth') || '';
         saria_init(/^[a-zA-Z0-9]+$/.test(auth) ? auth : '');
-    } else if (currentSitePage === 'tv') {
+    }
+    if (currentSitePage === 'tv') {
         videoInit();
     } else if (currentSitePage === 'news') {
         crawley_state.currentPosition = 0;
@@ -92,8 +100,12 @@ function initPage() {
 }
 
 async function navigatePage(address, push) {
-    var id = ++navigationId;
     var url = new URL(address, location.href);
+    if (currentSitePage === 'tv' || /^\/tv\/?$/.test(url.pathname)) {
+        location.assign(url.href);
+        return;
+    }
+    var id = ++navigationId;
     var path = url.pathname.replace(/\/$/, '') || '/';
     var file = path === '/' ? '/index.html' : path + '.html';
     try {
@@ -133,8 +145,17 @@ $(document).ready(function() {
         var url = new URL(link.href, location.href);
         if (url.origin !== location.origin || !/^\/(news|chat|tv|about|contribute)?\/?$/.test(url.pathname)) return;
         if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
+        if (currentSitePage === 'tv' || /^\/tv\/?$/.test(url.pathname)) return;
         event.preventDefault();
         navigatePage(url.href, true);
     });
-    window.addEventListener('popstate', function() { navigatePage(location.href, false); });
+    window.addEventListener('pagehide', function() {
+        if (currentSitePage === 'tv') destroyPage();
+    });
+    window.addEventListener('pageshow', function(event) {
+        if (event.persisted && currentSitePage === 'tv') initPage();
+    });
+    window.addEventListener('popstate', function() {
+        if (currentSitePage !== 'tv') navigatePage(location.href, false);
+    });
 });

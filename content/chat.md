@@ -14,7 +14,9 @@
 </div>
 
 <!-- Mrr :3 -->
+<div hidden>
 <audio id="message-sound" preload="auto">
 		<source src="/assets/snd/mrr.ogg" type="audio/ogg">
 		<source src="/assets/snd/mrr.mp3" type="audio/mpeg">
 </audio>
+</div>

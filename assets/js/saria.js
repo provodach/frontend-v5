@@ -35,36 +35,26 @@ var
     AIRIN_API_LEVEL = 3;
 
 
+function saria_scrollTarget() {
+    return currentSitePage === 'tv' ? $('#chat-messages') : $(document);
+}
+
 function autoScroll(appendedId) {
     appendedId = appendedId || -1;
 
     if (appendedId > -1) {
         var apdBlock = $('#mesg-' + appendedId),
-            cntBlock = $(document);
+            cntBlock = saria_scrollTarget();
 
         cntBlock.scrollTop(cntBlock.scrollTop() + apdBlock.height() + 10);
     } else {
-        if (sariaStatus.allowAutoscroll)
-            $(document).scrollTop($(document).height() - $(window).height());
+        if (sariaStatus.allowAutoscroll) {
+            var target = saria_scrollTarget();
+            target.scrollTop(target[0] === document ? $(document).height() - $(window).height() : target[0].scrollHeight);
+        }
 
     }
 }
-
-function toggleSettings() {
-    var cab = $('#chat-settings'),
-        ovl = $('#chat-settings-overlay');
-
-    if (cab.is(':visible')) {
-        cab.fadeOut(100);
-        ovl.fadeOut(100);
-    } else {
-        cab.fadeIn(100);
-        ovl.fadeIn(100);
-    }
-
-    return false;
-}
-
 
 function checkUserName(un) {
     un = un || '';
@@ -154,7 +144,7 @@ function containsMyMessage(mesg) {
 }
 
 function messagesScrolled(ev) {
-    var conblock = $(document);
+    var conblock = saria_scrollTarget();
 
 
     if (conblock.scrollTop() > sariaStatus.maxScrollPosition)
@@ -166,7 +156,7 @@ function messagesScrolled(ev) {
 }
 
 function messagesWheeled(ev, delta) {
-    if ($(document).scrollTop() == 0 && delta > 0 && sariaStatus.messagesLeft <= 0) {
+    if (saria_scrollTarget().scrollTop() == 0 && delta > 0 && sariaStatus.messagesLeft <= 0) {
         sariaStatus.messagesLeft = sariaSettings.logCount;
         saria_sendCommand('LOG ' + sariaSettings.logCount + ' ' + (sariaStatus.minMessageId - sariaSettings.logCount) + ' DESC');
     }
@@ -236,7 +226,7 @@ function saria_startReconnect(reconnectingText) {
     }
     clearTimeout(reconnectTimer);
     reconnectTimer = setTimeout(function() {
-        if (currentSitePage === 'chat') saria_reconnect();
+        if (currentSitePage === 'chat' || currentSitePage === 'tv') saria_reconnect();
     }, Math.round(Math.random() * 1000 + 5000));
     sariaStatus.connectRetries++;
 }
@@ -364,10 +354,13 @@ function saria_init(auth) {
     saria_resetStatus();
 
     sariaSettings.authCode = (auth) ? auth : ((getVal('auth_code')) ? getVal('auth_code') : '');
+    sariaSettings.readonly = !sariaSettings.authCode;
 
     if (auth) {
         setVal('auth_code', auth);
-        history.replaceState(null, '', '/chat');
+        var cleanUrl = new URL(location.href);
+        cleanUrl.searchParams.delete('auth');
+        history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
     }
 
     // Needs because when we resize windows, autoscroll breaks down
@@ -430,9 +423,8 @@ function saria_init(auth) {
     });
 
 
-    $(document).on('scroll.chat', (messagesScrolled));
-
-    $('#content').mousewheel(messagesWheeled);
+    saria_scrollTarget().on('scroll.chat', messagesScrolled);
+    (currentSitePage === 'tv' ? $('#chat-messages') : $('#content')).on('mousewheel.chat', messagesWheeled);
     $('#chat-settings-overlay').on('mousewheel.chat', function(ev, d) {
         ev.preventDefault;
         return false;

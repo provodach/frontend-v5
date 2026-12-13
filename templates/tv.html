@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block body_class %}tv-page{% endblock %}
+{% block effects %}{% endblock %}
+{% block settings_control %}{% endblock %}
+{% block header %}
+<header aria-label="Авторское телеВИDение">
+    <a class="tv-logo" href="/" aria-label="На главную радиостанции"><img src="/assets/icons/vid-mask.svg" alt="ВИD" title="ВИD" width="18" height="30"></a>
+    <nav aria-label="Разделы радиостанции">{% include 'menu.html' %}</nav>
+    {% include 'settings-icon.html' %}
+</header>
+{% endblock %}
+{% block content %}
+{{ body | safe }}
+<section aria-label="Чат радиостанции">
+{{ chat_body | safe }}
+</section>
+{% endblock %}

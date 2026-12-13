@@ -20,7 +20,10 @@ with sync_playwright() as p:
         page.route('**/public/current?**', lambda r: r.fulfill(json={
             'status': 0, 'payload': {'artist': 'Test', 'title': 'Track'}}))
         page.goto('http://127.0.0.1:8000/tv', wait_until='domcontentloaded')
-        assert page.locator('h1').get_attribute('aria-label') == 'Авторское телеВИDение'
+        assert page.locator('body').get_attribute('class') == 'tv-page'
+        assert page.locator('header').evaluate('(el) => el.getBoundingClientRect().height') == 32
+        assert page.locator('#chat-messages').count() == 1
+        assert page.locator('#player').count() == 0
         assert page.locator('#menu-item-tv').count() == 0
         assert page.locator('#tv-status').inner_text() == ''
         assert page.evaluate('!window.Hls'), 'HLS library should load on demand'
@@ -36,14 +39,6 @@ with sync_playwright() as p:
         assert page.evaluate('document.getElementById("tv-video").volume') == 0
         page.locator('#volume-control').fill('42')
         page.click('#settings-header-close')
-        # Starting the radio stops TV; starting TV stops the radio.
-        page.click('#player')
-        assert page.evaluate('radioPlayer !== null && document.getElementById("tv-video").paused')
-        assert page.evaluate('radioPlayer.volume') == 0.42
-        assert page.locator('#tv-status').inner_text() == ''
-        page.click('#tv-toggle')
-        page.wait_for_function('document.getElementById("tv-video").currentTime > 1', timeout=45000)
-        assert page.evaluate('radioPlayer === null')
         page.screenshot(path=f'/tmp/provodach-tv-{name}.png', full_page=True)
         page.click('#tv-toggle')
         assert page.evaluate('!document.getElementById("tv-video").getAttribute("src")')
@@ -75,15 +70,16 @@ with sync_playwright() as p:
         page.wait_for_function('document.getElementById("tv-video").currentTime > 1', timeout=45000)
         page.click('#tv-reconnect')
         page.wait_for_function('document.getElementById("tv-video").currentTime > 1', timeout=45000)
-        page.evaluate('window.oldVideo = document.getElementById("tv-video")')
+        page.evaluate('window.tvDocumentMarker = true')
         page.click('#menu-item-about')
-        page.wait_for_function('currentSitePage === "about"')
-        assert page.evaluate('oldVideo.paused && !oldVideo.getAttribute("src")')
+        page.wait_for_url('**/about')
+        page.wait_for_function('window.currentSitePage === "about"')
+        assert page.evaluate('!window.tvDocumentMarker && !document.body.classList.contains("tv-page")')
         page.go_back()
-        page.wait_for_function('currentSitePage === "tv"')
+        page.wait_for_function('window.currentSitePage === "tv" && !!window.sariaSocket')
         assert page.locator('#tv-toggle').get_attribute('aria-label') == 'Включить видео'
         assert page.evaluate('document.getElementById("tv-video").volume') == 0.42
         assert not errors, errors
-        print(f'PASS {name}: live frames, stop/start, shared volume, mutual exclusion, segment retry, reconnect, navigation cleanup, layout, no JS errors', flush=True)
+        print(f'PASS {name}: live frames, stop/start, shared volume, separate document, segment retry, reconnect, navigation cleanup, layout, no JS errors', flush=True)
         context.close()
     browser.close()

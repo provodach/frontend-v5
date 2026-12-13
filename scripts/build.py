@@ -15,6 +15,9 @@ def build():
     env = Environment(loader=FileSystemLoader(ROOT / 'templates'), autoescape=True,
                       undefined=StrictUndefined)
     template = env.get_template('base.html')
+    tv_template = env.get_template('tv.html')
+    chat_body = markdown.markdown((ROOT / 'content/chat.md').read_text(),
+                                  extensions=['extra', 'sane_lists'])
     version = hashlib.sha256(b''.join(f.read_bytes() for f in sorted((ROOT / 'assets').rglob('*')) if f.is_file())).hexdigest()[:12]
     # Only this generated directory is removed; sources are never touched.
     if OUT.exists():
@@ -27,7 +30,8 @@ def build():
         page = source.stem
         body = markdown.markdown(source.read_text(), extensions=['extra', 'sane_lists'])
         title = TITLES.get(page, '404') + ' – Радио «Проводач»'
-        rendered = template.render(page=page, title=title, body=body, menu=MENU, version=version)
+        rendered = (tv_template if page == 'tv' else template).render(
+            page=page, title=title, body=body, chat_body=chat_body, menu=MENU, version=version)
         (OUT / f'{page}.html').write_text(rendered)
         if page == 'news':
             (OUT / 'index.html').write_text(rendered)

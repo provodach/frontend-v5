@@ -28,6 +28,17 @@ function videoInit() {
     var toggle = document.getElementById('tv-toggle');
     var status = document.getElementById('tv-status');
     var source = 'https://station.waveradio.org/vod/stream.m3u8';
+    var master = new URL('master.m3u8', source).href;
+    var controls = player.querySelector('.tv-controls');
+    var qualityButton = document.getElementById('tv-quality-toggle');
+    var qualityMenu = document.getElementById('tv-quality-menu');
+    var qualitySelect = document.getElementById('tv-quality');
+    var detach = document.getElementById('tv-detach');
+    var fullscreen = document.getElementById('tv-fullscreen');
+    var selectedQuality = getVal('tv_quality', 'auto');
+    var catalog = null, catalogPromise = null, availableQualities = [];
+    var detached = false;
+    var nativeHls = !!video.canPlayType('application/vnd.apple.mpegurl');
     var hls = null, wanted = false, disposed = false, generation = 0;
     var retryTimer = null, attempts = 0, lastProgress = 0, lastTime = -1;
     var listeners = new AbortController();
@@ -38,6 +49,171 @@ function videoInit() {
         button.setAttribute('aria-label', label);
         button.title = label;
     }
+    function qualityOptions(variants) {
+        availableQualities = variants;
+        qualitySelect.replaceChildren(new Option('Авто', 'auto'));
+        variants.forEach(function(variant) {
+            qualitySelect.add(new Option(variant.height + 'p', String(variant.height)));
+        });
+        if (!variants.some(function(v) { return String(v.height) === selectedQuality; })) selectedQuality = 'auto';
+        qualitySelect.value = selectedQuality;
+        qualityButton.title = 'Качество видео: ' + (selectedQuality === 'auto' ? 'авто' : selectedQuality + 'p');
+    }
+    async function discoverQualities() {
+        if (catalog) return catalog;
+        if (catalogPromise) return catalogPromise;
+        catalogPromise = (async function() {
+            var request = new AbortController();
+            var abort = function() { request.abort(); };
+            listeners.signal.addEventListener('abort', abort, { once: true });
+            var timeout = setTimeout(abort, 8000);
+            try {
+                var response = await fetch(master, { signal: request.signal, cache: 'no-cache' });
+                if (!response.ok) return null;
+                var text = await response.text();
+                var lines = text.split(/\r?\n/), variants = [];
+                for (var i = 0; i < lines.length; i++) {
+                    var resolution = /^#EXT-X-STREAM-INF:.*RESOLUTION=\d+x(\d+)/.exec(lines[i]);
+                    if (!resolution) continue;
+                    var uri = lines.slice(i + 1).find(function(line) { return line.trim() && line[0] !== '#'; });
+                    if (!uri) continue;
+                    var url = new URL(uri.trim(), master);
+                    if (url.origin !== new URL(source).origin || !url.pathname.endsWith('.m3u8')) continue;
+                    variants.push({ height: Number(resolution[1]), url: url.href });
+                }
+                if (variants.length) catalog = variants;
+                return catalog;
+            } catch (error) {
+                return null; // Older Muronaar installations expose only stream.m3u8.
+            } finally {
+                clearTimeout(timeout);
+                listeners.signal.removeEventListener('abort', abort);
+                catalogPromise = null;
+            }
+        })();
+        return catalogPromise;
+    }
+    function applyQuality() {
+        if (!hls) return;
+        hls.nextLevel = selectedQuality === 'auto' ? -1 : hls.levels.findIndex(function(level) {
+            return String(level.height) === selectedQuality;
+        });
+    }
+    function closeQuality() {
+        qualityMenu.hidden = true;
+        qualityButton.setAttribute('aria-expanded', 'false');
+    }
+    qualityButton.addEventListener('click', async function() {
+        var open = qualityMenu.hidden;
+        qualityMenu.hidden = !open;
+        qualityButton.setAttribute('aria-expanded', String(open));
+        if (open && !availableQualities.length) {
+            var variants = await discoverQualities();
+            if (!disposed && variants) qualityOptions(variants);
+        }
+    }, options);
+    qualitySelect.addEventListener('change', function() {
+        selectedQuality = qualitySelect.value;
+        setVal('tv_quality', selectedQuality);
+        qualityButton.title = 'Качество видео: ' + (selectedQuality === 'auto' ? 'авто' : selectedQuality + 'p');
+        closeQuality();
+        if (hls) applyQuality();
+        else if (wanted) connect();
+        qualityButton.focus();
+    }, options);
+    document.addEventListener('pointerdown', function(event) {
+        if (!event.target.closest('.tv-quality-control')) closeQuality();
+    }, options);
+    player.addEventListener('keydown', function(event) {
+        if (event.key === 'Escape' && !qualityMenu.hidden) {
+            closeQuality();
+            qualityButton.focus();
+            event.preventDefault();
+        }
+    }, options);
+    function setDetached(active) {
+        detached = active;
+        document.body.classList.toggle('tv-detached', active);
+        player.hidden = active;
+        closeQuality();
+        icon(detach, active ? 'attach' : 'detach', active ? 'Вернуть видео' : 'Открепить видео');
+        detach.classList.toggle('tv-dock', active);
+        if (active) document.querySelector('.tv-page header').appendChild(detach);
+        else controls.insertBefore(detach, fullscreen);
+        updateDetachState();
+        // Recalculate Saria's scroll position after the chat changes height.
+        if (typeof sariaStatus !== 'undefined' && sariaStatus) {
+            sariaStatus.maxScrollPosition = -1;
+            autoScroll();
+        }
+    }
+    var pipSupported = !!(document.pictureInPictureEnabled && video.requestPictureInPicture) ||
+        !!(video.webkitSupportsPresentationMode && video.webkitSupportsPresentationMode('picture-in-picture'));
+    function updateDetachState() {
+        detach.disabled = !pipSupported || (!detached && video.readyState < 2);
+        if (!pipSupported) detach.title = 'Открепление не поддерживается браузером';
+        else if (detach.disabled) detach.title = 'Сначала включите видео';
+        else detach.title = detached ? 'Вернуть видео' : 'Открепить видео';
+    }
+    updateDetachState();
+    video.addEventListener('loadeddata', updateDetachState, options);
+    video.addEventListener('emptied', updateDetachState, options);
+    detach.addEventListener('click', async function() {
+        try {
+            if (detached) {
+                if (document.pictureInPictureElement) await document.exitPictureInPicture();
+                else if (video.webkitSetPresentationMode) video.webkitSetPresentationMode('inline');
+            } else {
+                if (video.readyState < 2) {
+                    status.textContent = 'Сначала включите видео';
+                    return;
+                }
+                if (document.fullscreenElement) await document.exitFullscreen();
+                if (document.pictureInPictureEnabled && video.requestPictureInPicture) await video.requestPictureInPicture();
+                else video.webkitSetPresentationMode('picture-in-picture');
+            }
+        } catch (error) {
+            status.textContent = 'Не удалось открепить видео';
+        }
+    }, options);
+    video.addEventListener('enterpictureinpicture', function() { setDetached(true); }, options);
+    video.addEventListener('leavepictureinpicture', function() { setDetached(false); }, options);
+    video.addEventListener('webkitpresentationmodechanged', function() {
+        setDetached(video.webkitPresentationMode === 'picture-in-picture');
+    }, options);
+    function isFullscreen() {
+        return document.fullscreenElement === player || document.webkitFullscreenElement === player;
+    }
+    function showControls(show) {
+        player.classList.toggle('tv-controls-visible', show);
+        if (!show) {
+            closeQuality();
+            if (controls.contains(document.activeElement)) document.activeElement.blur();
+        }
+    }
+    function fullscreenChanged() {
+        player.classList.toggle('tv-fullscreen', isFullscreen());
+        icon(fullscreen, 'fullscreen', isFullscreen() ? 'Выйти из полного экрана' : 'На весь экран');
+        if (isFullscreen() && player.contains(document.activeElement)) document.activeElement.blur();
+        showControls(false);
+    }
+    document.addEventListener('fullscreenchange', fullscreenChanged, options);
+    document.addEventListener('webkitfullscreenchange', fullscreenChanged, options);
+    player.addEventListener('pointermove', function(event) {
+        if (!isFullscreen() || event.pointerType !== 'mouse') return;
+        var bounds = player.getBoundingClientRect();
+        showControls(event.clientY >= bounds.bottom - Math.max(90, controls.offsetHeight + 20) || controls.contains(event.target));
+    }, options);
+    player.addEventListener('pointerleave', function(event) {
+        if (isFullscreen() && event.pointerType === 'mouse') showControls(false);
+    }, options);
+    video.addEventListener('pointerup', function(event) {
+        if (isFullscreen() && event.pointerType !== 'mouse') {
+            showControls(!player.classList.contains('tv-controls-visible'));
+        }
+    }, options);
+    controls.addEventListener('focusin', function() { if (isFullscreen()) showControls(true); }, options);
+
     function release() {
         generation++;
         clearTimeout(retryTimer);
@@ -77,8 +253,13 @@ function videoInit() {
         lastTime = -1;
         status.textContent = 'Буферизация';
         try {
-            if (video.canPlayType('application/vnd.apple.mpegurl')) {
-                video.src = source;
+            var variants = await discoverQualities();
+            if (!wanted || disposed || id !== generation) return;
+            if (variants && nativeHls) qualityOptions(variants);
+            var playbackSource = variants ? master : source;
+            if (nativeHls) {
+                var chosen = variants && variants.find(function(v) { return String(v.height) === selectedQuality; });
+                video.src = chosen ? chosen.url : playbackSource;
                 play(id);
             } else {
                 var Hls = await videoLoadLibrary();
@@ -88,14 +269,19 @@ function videoInit() {
                     return;
                 }
                 hls = new Hls({ maxBufferLength: 20, backBufferLength: 15 });
-                hls.on(Hls.Events.MANIFEST_PARSED, function() { play(id); });
+                hls.on(Hls.Events.MANIFEST_PARSED, function() {
+                    if (id !== generation) return;
+                    qualityOptions(hls.levels.map(function(level) { return { height: level.height }; }).filter(function(v) { return v.height > 0; }));
+                    applyQuality();
+                    play(id);
+                });
                 hls.on(Hls.Events.ERROR, function(event, data) {
                     if (id !== generation) return;
                     // hls.js retries individual segments itself. Recreate the session
                     // once those retries fail; the watchdog also catches silent stalls.
                     if (data.fatal) retry();
                 });
-                hls.loadSource(source);
+                hls.loadSource(playbackSource);
                 hls.attachMedia(video);
             }
         } catch (error) {
@@ -129,12 +315,14 @@ function videoInit() {
     video.addEventListener('error', retry, options);
     video.addEventListener('ended', retry, options);
     window.addEventListener('online', function() { if (wanted) connect(); }, options);
-    document.getElementById('tv-fullscreen').addEventListener('click', function() {
+    fullscreen.addEventListener('click', function() {
         var action;
         if (document.fullscreenElement) action = document.exitFullscreen();
+        else if (document.webkitFullscreenElement) action = document.webkitExitFullscreen();
         else if (player.requestFullscreen) action = player.requestFullscreen();
+        else if (player.webkitRequestFullscreen) player.webkitRequestFullscreen();
         else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
-        if (action && action.catch) action.catch(function() {});
+        if (action && action.catch) action.catch(function() { status.textContent = 'Не удалось открыть полный экран'; });
     }, options);
     var watchdog = setInterval(function() {
         if (!wanted || disposed || retryTimer !== null) return;
@@ -149,6 +337,8 @@ function videoInit() {
         disposed = true;
         wanted = false;
         videoStop = function() {};
+        if (document.pictureInPictureElement === video) document.exitPictureInPicture().catch(function() {});
+        if (detached) setDetached(false);
         listeners.abort();
         clearInterval(watchdog);
         release();
