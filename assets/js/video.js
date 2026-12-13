@@ -133,6 +133,15 @@ function videoInit() {
         button.setAttribute('aria-label', label);
         button.title = label;
     }
+    function updateQualityButton() {
+        var height = selectedQuality === 'auto' ? video.videoHeight : Number(selectedQuality);
+        qualityButton.querySelector('text').textContent = height && height !== 1080 ? String(height) : 'HD';
+        var label = 'Качество видео: ' + (selectedQuality === 'auto' ? 'авто' : selectedQuality + 'p');
+        qualityButton.title = label;
+        qualityButton.setAttribute('aria-label', label);
+    }
+    video.addEventListener('resize', updateQualityButton, options);
+    updateQualityButton();
     function qualityOptions(variants) {
         availableQualities = variants;
         qualitySelect.replaceChildren(new Option('Авто', 'auto'));
@@ -141,7 +150,7 @@ function videoInit() {
         });
         if (!variants.some(function(v) { return String(v.height) === selectedQuality; })) selectedQuality = 'auto';
         qualitySelect.value = selectedQuality;
-        qualityButton.title = 'Качество видео: ' + (selectedQuality === 'auto' ? 'авто' : selectedQuality + 'p');
+        updateQualityButton();
     }
     async function discoverQualities() {
         if (catalog) return catalog;
@@ -199,7 +208,7 @@ function videoInit() {
     qualitySelect.addEventListener('change', function() {
         selectedQuality = qualitySelect.value;
         setVal('tv_quality', selectedQuality);
-        qualityButton.title = 'Качество видео: ' + (selectedQuality === 'auto' ? 'авто' : selectedQuality + 'p');
+        updateQualityButton();
         closeQuality();
         if (hls) applyQuality();
         else if (wanted) connect();

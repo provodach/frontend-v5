@@ -804,6 +804,7 @@ body.tv-page { padding: 0; }
 .tv-player[hidden] { display: none; }
 .tv-controls button:disabled { opacity: .35; cursor: default; }
 .tv-quality-control { position: relative; }
+#tv-quality-label { fill: currentColor; stroke: none; font: 10px Arial, sans-serif; letter-spacing: 0; }
 #tv-quality-menu { position: absolute; z-index: 2; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); min-width: 150px; padding: 12px; border: 1px solid #555; background: #080808; color: #f5f5f5; font-size: 14px; }
 #tv-quality-menu label { display: block; margin-bottom: 8px; }
 #tv-quality { width: 100%; background: #151515; color: #f5f5f5; border: 1px solid #777; padding: 6px; font: inherit; }

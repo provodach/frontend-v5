@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 with tempfile.TemporaryDirectory(prefix='provodach-hls-') as folder:
     root = Path(folder)
-    variants = [(1080, 1920, 'navy'), (720, 1280, 'green'), (480, 854, 'maroon')]
+    variants = [(1080, 1920, 'navy'), (720, 1280, 'green'), (480, 854, 'maroon'), (240, 426, 'purple')]
     master = '#EXTM3U\n'
     for height, width, color in variants:
         output = root / str(height)
@@ -54,20 +54,23 @@ with tempfile.TemporaryDirectory(prefix='provodach-hls-') as folder:
             page.wait_for_function('!!window.sariaSocket')
             page.evaluate('saria_getCommand("AUTH READONLY")')
             page.click('#tv-quality-toggle')
-            page.wait_for_function('document.getElementById("tv-quality").options.length === 4')
+            page.wait_for_function('document.getElementById("tv-quality").options.length === 5')
             assert page.locator('#tv-reconnect use').get_attribute('href').endswith('#bolt')
             page.locator('#tv-quality').select_option('480')
+            assert page.locator('#tv-quality-label').text_content() == '480'
             page.click('#tv-toggle')
             page.wait_for_function('document.getElementById("tv-video").videoHeight === 480 && document.getElementById("tv-video").currentTime > 0', timeout=30000)
-            for quality in ['720', '1080']:
+            for quality in ['240', '720', '1080']:
                 page.click('#tv-quality-toggle')
                 page.locator('#tv-quality').select_option(quality)
+                assert page.locator('#tv-quality-label').text_content() == ('HD' if quality == '1080' else quality)
                 page.wait_for_function(f'document.getElementById("tv-video").videoHeight === {quality}', timeout=30000)
             assert any(path.startswith('480/') for path in requests)
             assert any(path.startswith('720/') for path in requests)
             assert any(path.startswith('1080/') for path in requests)
             page.click('#tv-quality-toggle')
             page.locator('#tv-quality').select_option('auto')
+            page.wait_for_function('document.getElementById("tv-quality-label").textContent === (document.getElementById("tv-video").videoHeight === 1080 ? "HD" : String(document.getElementById("tv-video").videoHeight))')
             # Actual Fullscreen API, not a simulated class.
             page.click('#tv-fullscreen')
             page.wait_for_function('document.fullscreenElement === document.getElementById("tv-player")')
@@ -121,6 +124,6 @@ with tempfile.TemporaryDirectory(prefix='provodach-hls-') as folder:
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             page.screenshot(path=f'/tmp/tv-player-{name}.png', full_page=True)
             assert not errors, errors
-            print(f'PASS {name}: real 480/720/1080 decoding, auto mode, fullscreen controls, PiP and chat expansion', flush=True)
+            print(f'PASS {name}: real 240/480/720/1080 decoding, quality labels, auto mode, fullscreen controls, PiP and chat expansion', flush=True)
             context.close()
         browser.close()
