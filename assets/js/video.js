@@ -44,6 +44,51 @@ function videoInit() {
     var retryTimer = null, attempts = 0, lastProgress = 0, lastTime = -1;
     var listeners = new AbortController();
     var options = { signal: listeners.signal };
+    var shell = document.getElementById('container');
+    var chatPanel = document.getElementById('chat-panel');
+    var chatText = document.getElementById('chat-text');
+    var viewport = window.visualViewport;
+    var layoutFrame = null;
+    function updateLayout() {
+        layoutFrame = null;
+        if (disposed) return;
+        var height = viewport ? viewport.height : window.innerHeight;
+        var top = viewport ? viewport.offsetTop : 0;
+        var headerHeight = shell.querySelector('header').getBoundingClientRect().height;
+        var controlsHeight = controls.getBoundingClientRect().height;
+        var composerHeight = chatPanel.getBoundingClientRect().height;
+        // Reserve room for recent messages and the composer before allocating
+        // video space. The visible viewport excludes the on-screen keyboard.
+        var videoHeight = Math.max(0, height - headerHeight - controlsHeight - composerHeight - Math.min(160, height * .3) - 2);
+        if (document.activeElement === chatText && window.matchMedia('(max-width: 1024px), (pointer: coarse)').matches) {
+            videoHeight = Math.min(videoHeight, height * .22);
+        }
+        // A tiny sliver is less useful than more space for the conversation.
+        if (videoHeight < 72) videoHeight = 0;
+        shell.style.setProperty('--tv-viewport-height', height + 'px');
+        shell.style.setProperty('--tv-viewport-top', top + 'px');
+        shell.style.setProperty('--tv-video-max-height', videoHeight + 'px');
+        if (typeof sariaStatus !== 'undefined' && sariaStatus &&
+            (sariaStatus.allowAutoscroll || document.activeElement === chatText)) {
+            sariaStatus.allowAutoscroll = true;
+            sariaStatus.maxScrollPosition = -1;
+            autoScroll();
+        }
+    }
+    function scheduleLayout() {
+        if (!disposed && layoutFrame === null) layoutFrame = requestAnimationFrame(updateLayout);
+    }
+    window.addEventListener('resize', scheduleLayout, options);
+    if (viewport) {
+        viewport.addEventListener('resize', scheduleLayout, options);
+        viewport.addEventListener('scroll', scheduleLayout, options);
+    }
+    chatText.addEventListener('focus', scheduleLayout, options);
+    chatText.addEventListener('blur', scheduleLayout, options);
+    var layoutObserver = new ResizeObserver(scheduleLayout);
+    layoutObserver.observe(controls);
+    layoutObserver.observe(chatPanel);
+    scheduleLayout();
     var airTitle = '', airMedia = '', playing = false, statusRequest = null;
     var mediaVisible = false, airRotation = null, statusKey = '', statusAnimations = [];
 
@@ -234,6 +279,7 @@ function videoInit() {
         if (active) document.querySelector('.tv-page header').appendChild(detach);
         else controls.insertBefore(detach, fullscreen);
         updateDetachState();
+        scheduleLayout();
         // Recalculate Saria's scroll position after the chat changes height.
         if (typeof sariaStatus !== 'undefined' && sariaStatus) {
             sariaStatus.maxScrollPosition = -1;
@@ -439,6 +485,8 @@ function videoInit() {
         if (document.pictureInPictureElement === video) document.exitPictureInPicture().catch(function() {});
         if (detached) setDetached(false);
         listeners.abort();
+        layoutObserver.disconnect();
+        if (layoutFrame !== null) cancelAnimationFrame(layoutFrame);
         clearInterval(statusPoll);
         if (statusRequest) statusRequest.abort();
         clearInterval(watchdog);
