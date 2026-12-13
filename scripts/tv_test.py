@@ -29,7 +29,7 @@ with sync_playwright() as p:
         assert page.evaluate('!window.Hls'), 'HLS library should load on demand'
         page.click('#tv-toggle')
         page.wait_for_function('document.getElementById("tv-video").currentTime > 1', timeout=45000)
-        assert page.locator('#tv-status').inner_text() == 'Прямой эфир'
+        assert page.locator('#tv-status').inner_text().startswith('В эфире: ')
         assert page.evaluate('document.getElementById("tv-video").videoWidth > 0')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), name
         page.click('#settings-icon')

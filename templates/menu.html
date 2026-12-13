@@ -1,3 +1,8 @@
 {% for item, label in menu.items() %}
                     <a class="navi-link{% if item == page %} active{% endif %}" href="/{{ item }}" id="menu-item-{{ item }}">{{ label }}</a>
                     {% endfor %}
+{% if page != 'tv' %}
+                    <a class="navi-link navi-tv" href="/tv" id="menu-item-tv" aria-label="ТВ" title="Авторское телеВИDение">
+                        <img class="tv-menu-icon" src="/assets/icons/tv.svg" alt="" width="36" height="36" aria-hidden="true">
+                    </a>
+{% endif %}

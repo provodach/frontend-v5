@@ -37,6 +37,10 @@ with tempfile.TemporaryDirectory(prefix='provodach-hls-') as folder:
             def hls_route(route):
                 path = route.request.url.split('/vod/', 1)[1].split('?', 1)[0]
                 requests.append(path)
+                if path == 'status.json':
+                    route.fulfill(json={'state': 'programme', 'title': 'Потехе — сас',
+                                        'media': 'Название текущего ролика — длинная строка для проверки панели.mp4'})
+                    return
                 file = root / path
                 if file.is_file() and file.is_relative_to(root):
                     route.fulfill(body=file.read_bytes(), content_type='application/vnd.apple.mpegurl' if file.suffix == '.m3u8' else 'video/mp2t', headers={'Access-Control-Allow-Origin': '*'})

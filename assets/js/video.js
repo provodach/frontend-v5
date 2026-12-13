@@ -29,6 +29,7 @@ function videoInit() {
     var status = document.getElementById('tv-status');
     var source = 'https://station.waveradio.org/vod/stream.m3u8';
     var master = new URL('master.m3u8', source).href;
+    var statusUrl = new URL('status.json', source).href;
     var controls = player.querySelector('.tv-controls');
     var qualityButton = document.getElementById('tv-quality-toggle');
     var qualityMenu = document.getElementById('tv-quality-menu');
@@ -43,6 +44,89 @@ function videoInit() {
     var retryTimer = null, attempts = 0, lastProgress = 0, lastTime = -1;
     var listeners = new AbortController();
     var options = { signal: listeners.signal };
+    var airTitle = '', airMedia = '', playing = false, statusRequest = null;
+    var mediaVisible = false, airRotation = null, statusKey = '', statusAnimations = [];
+
+    function renderStatus(text, media, animate) {
+        var key = (media ? 'media:' : 'text:') + text;
+        if (key === statusKey) return;
+        statusKey = key;
+        statusAnimations.forEach(function(animation) { animation.cancel(); });
+        statusAnimations = [];
+        var previous = status.lastElementChild;
+        var line = document.createElement('span');
+        line.className = 'tv-status-line';
+        line.appendChild(document.createTextNode(text));
+        status.replaceChildren(line);
+        status.title = text;
+        if (animate && previous && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            previous.setAttribute('aria-hidden', 'true');
+            status.prepend(previous);
+            var timing = { duration: 450, easing: 'ease-in-out' };
+            statusAnimations = [
+                previous.animate([{ transform: 'translateY(0)', opacity: 1 },
+                                  { transform: 'translateY(100%)', opacity: 0 }], timing),
+                line.animate([{ transform: 'translateY(-100%)', opacity: 0 },
+                              { transform: 'translateY(0)', opacity: 1 }], timing)
+            ];
+            statusAnimations[0].finished.then(function() { previous.remove(); }).catch(function() {});
+        }
+    }
+    function showAirStatus(animate) {
+        if (wanted && playing && !disposed) {
+            renderStatus(mediaVisible && airMedia ? airMedia : 'В эфире: ' + (airTitle || 'информация недоступна'),
+                         mediaVisible && !!airMedia, animate);
+        }
+    }
+    function stopAirRotation() {
+        clearInterval(airRotation);
+        airRotation = null;
+        mediaVisible = false;
+    }
+    function startAirRotation() {
+        stopAirRotation();
+        showAirStatus(false);
+        airRotation = setInterval(function() {
+            if (!airMedia) return;
+            mediaVisible = !mediaVisible;
+            showAirStatus(true);
+        }, 5000);
+    }
+    async function pollStatus() {
+        if (disposed) return;
+        // Bound slow requests to one polling interval; stale replies cannot win.
+        if (statusRequest) statusRequest.abort();
+        var request = new AbortController();
+        statusRequest = request;
+        try {
+            var response = await fetch(statusUrl, { cache: 'no-store', signal: request.signal });
+            if (!response.ok) return;
+            var data = await response.json();
+            if (disposed || request.signal.aborted || !data) return;
+            if (!['bg', 'live', 'programme'].includes(data.state)) return;
+            var title = typeof data.title === 'string' ? data.title.trim() : '';
+            var media = typeof data.media === 'string' ? data.media.trim() : '';
+            // Compatibility with broadcasters still publishing the old schema.
+            if (!title) title = data.state === 'bg' ? 'Радио «Проводач»' :
+                                data.state === 'live' ? 'прямое вещание' : 'передача';
+            if (!media && !('media' in data) && data.state === 'programme' && typeof data.current_video === 'string') {
+                media = data.current_video.trim();
+            }
+            var changedTitle = title !== airTitle;
+            airTitle = title;
+            airMedia = media;
+            if (changedTitle || !airMedia) mediaVisible = false;
+            if (changedTitle && wanted && playing) startAirRotation();
+            else showAirStatus(false);
+        } catch (error) {
+            // Status is written in place: partial JSON or a failed request is
+            // retried on the next poll, keeping the last successfully read title.
+        } finally {
+            if (statusRequest === request) statusRequest = null;
+        }
+    }
+    var statusPoll = setInterval(pollStatus, 10000);
+    pollStatus();
 
     function icon(button, name, label) {
         button.querySelector('use').setAttribute('href', '/assets/icons/video.svg#' + name);
@@ -215,6 +299,9 @@ function videoInit() {
     controls.addEventListener('focusin', function() { if (isFullscreen()) showControls(true); }, options);
 
     function release() {
+        playing = false;
+        stopAirRotation();
+        statusAnimations.forEach(function(animation) { animation.cancel(); });
         generation++;
         clearTimeout(retryTimer);
         retryTimer = null;
@@ -227,13 +314,13 @@ function videoInit() {
         wanted = false;
         release();
         icon(toggle, 'play', 'Включить видео');
-        status.textContent = message || '';
+        renderStatus(message || '', false, false);
     }
     function retry() {
         if (!wanted || disposed || retryTimer !== null) return;
         release();
         var delay = Math.min(30000, 1000 * Math.pow(2, Math.min(attempts++, 5)));
-        status.textContent = 'Нет соединения. Повтор через ' + delay / 1000 + ' с…';
+        renderStatus('Нет соединения. Повтор через ' + delay / 1000 + ' с…', false, false);
         retryTimer = setTimeout(function() { retryTimer = null; connect(); }, delay);
     }
     function play(id) {
@@ -251,7 +338,7 @@ function videoInit() {
         var id = generation;
         lastProgress = Date.now();
         lastTime = -1;
-        status.textContent = 'Буферизация';
+        renderStatus('Буферизация', false, false);
         try {
             var variants = await discoverQualities();
             if (!wanted || disposed || id !== generation) return;
@@ -307,10 +394,13 @@ function videoInit() {
     }, options);
     videoStop = function() { stop(); };
     video.addEventListener('playing', function() {
-        if (wanted) status.textContent = 'Прямой эфир';
+        playing = true;
+        startAirRotation();
     }, options);
     video.addEventListener('waiting', function() {
-        if (wanted && retryTimer === null) status.textContent = 'Буферизация';
+        playing = false;
+        stopAirRotation();
+        if (wanted && retryTimer === null) renderStatus('Буферизация', false, false);
     }, options);
     video.addEventListener('error', retry, options);
     video.addEventListener('ended', retry, options);
@@ -322,7 +412,7 @@ function videoInit() {
         else if (player.requestFullscreen) action = player.requestFullscreen();
         else if (player.webkitRequestFullscreen) player.webkitRequestFullscreen();
         else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
-        if (action && action.catch) action.catch(function() { status.textContent = 'Не удалось открыть полный экран'; });
+        if (action && action.catch) action.catch(function() { renderStatus('Не удалось открыть полный экран', false, false); });
     }, options);
     var watchdog = setInterval(function() {
         if (!wanted || disposed || retryTimer !== null) return;
@@ -340,6 +430,8 @@ function videoInit() {
         if (document.pictureInPictureElement === video) document.exitPictureInPicture().catch(function() {});
         if (detached) setDetached(false);
         listeners.abort();
+        clearInterval(statusPoll);
+        if (statusRequest) statusRequest.abort();
         clearInterval(watchdog);
         release();
     };
